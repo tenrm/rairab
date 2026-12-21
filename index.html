@@ -112,6 +112,24 @@ textarea{min-height:96px;resize:vertical}
       <div id="bals"></div>
       <div class="btns"><button class="btn ghost" id="setOpen">ตั้งยอดตั้งต้น</button></div>
     </div>
+    <style>
+    .asum{display:block;width:100%;border:0;background:transparent;text-align:start;padding:10px 0;border-bottom:1px solid var(--line);min-height:56px}
+    .asum:last-of-type{border-bottom:0}
+    .asum .ah{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+    .asum .ah b{font-size:17px;white-space:nowrap}
+    .asum .ah .pos{color:var(--inc)}.asum .ah .neg{color:var(--acc)}
+    .asum small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+    .abar{display:flex;gap:3px;margin-top:6px;height:6px}
+    .abar i{display:block;height:100%;border-radius:3px}
+    .abar .in{background:var(--inc)}.abar .out{background:var(--acc)}
+    .asumtot{display:flex;justify-content:space-between;gap:10px;font-weight:600;padding-top:10px;margin-top:4px;border-top:2px solid var(--ink);flex-wrap:wrap}
+    </style>
+    <div class="card">
+      <h2>สรุปแต่ละบัญชี</h2>
+      <div class="seg2" role="group" aria-label="ช่วงเวลา"><button data-am="month" aria-pressed="true">เดือนนี้</button><button data-am="all" aria-pressed="false">ภาพรวม</button></div>
+      <p class="hint" id="accSumNote" style="margin-top:-4px"></p>
+      <div id="accSum"></div>
+    </div>
     <div class="card">
       <h2>ใช้ไปกับอะไร</h2>
       <div class="seg2" role="group" aria-label="ประเภท"><button data-cm="exp" aria-pressed="true">รายจ่าย</button><button data-cm="inc" aria-pressed="false">รายรับ</button></div>
@@ -725,8 +743,29 @@ ${S.accs.map((a,i)=>{const o=S.open[a];return `<div class="orow"><span>${esc(a)}
   };
   $('#obCancel').onclick=closeModal;
 }
+function renderAccSum(){
+  const mode=S.accMode==='all'?'all':'month';
+  $$('[data-am]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.am===mode));
+  const txs=mode==='month'?monthTx():S.tx,m={};
+  const g=a=>m[a]=m[a]||{inc:0,exp:0,tin:0,tout:0,n:0};
+  for(const t of txs){
+    if(t.acc){const o=g(t.acc);o.n++;if(t.type==='inc')o.inc+=t.amount;else if(t.type==='exp')o.exp+=t.amount;else o.tout+=t.amount}
+    if(t.type==='trf'&&t.to){const o=g(t.to);o.n++;o.tin+=t.amount}
+  }
+  const first=S.tx.reduce((x,t)=>!x||t.date<x?t.date:x,'');
+  $('#accSumNote').textContent=mode==='month'?`${TM[cur.m]} ${cur.y+543} · รวมเงินโครงการด้วย เพราะเป็นเงินที่เข้าออกบัญชีจริง`:first?`ทุกรายการตั้งแต่ ${first.split('-').reverse().map((v,i)=>i===2?+v+543:+v).join('/')} · รวมเงินโครงการด้วย`:'';
+  const names=[...S.accs.filter(a=>m[a]),...Object.keys(m).filter(a=>!S.accs.includes(a))];
+  if(!names.length){$('#accSum').innerHTML=`<p class="empty">${mode==='month'?'ยังไม่มีรายการที่ระบุบัญชีในเดือนนี้':'ยังไม่มีรายการที่ระบุบัญชี'}</p>`;return}
+  const mx=Math.max(...names.map(a=>Math.max(m[a].inc+m[a].tin,m[a].exp+m[a].tout)),1);
+  let ti=0,te=0;
+  $('#accSum').innerHTML=names.map(a=>{
+    const o=m[a],ins=o.inc+o.tin,outs=o.exp+o.tout,net=ins-outs;ti+=o.inc;te+=o.exp;
+    const parts=[o.inc&&'รับ '+money(o.inc),o.exp&&'จ่าย '+money(o.exp),o.tin&&'โอนเข้า '+money(o.tin),o.tout&&'โอนออก '+money(o.tout)].filter(Boolean).join(' · ');
+    return `<button class="asum" data-sacc="${esc(a)}"><span class="ah"><span>${esc(a)}</span><b class="num ${net>0?'pos':net<0?'neg':''}">${net>0?'+':net<0?'−':''}${money(Math.abs(net))}</b></span><small>${parts} · ${o.n} รายการ</small><span class="abar"><i class="in" style="width:${(ins/mx*50).toFixed(1)}%"></i><i class="out" style="width:${(outs/mx*50).toFixed(1)}%"></i></span></button>`;
+  }).join('')+`<div class="asumtot"><span>ทุกบัญชี (ไม่นับเงินโอนระหว่างบัญชี)</span><span class="num">รับ ${money(ti)} · จ่าย ${money(te)}</span></div>`;
+}
 function renderHome(){
-  renderBals();
+  renderBals();renderAccSum();
   const all=monthTx(),tx=S.projIn?all:all.filter(t=>!t.proj),inc=sumT(tx,'inc'),exp=sumT(tx,'exp');
   const pt=all.filter(t=>t.proj),pn=$('#projNote');
   pn.hidden=S.projIn||!pt.length;
@@ -746,7 +785,7 @@ function renderHome(){
   $('#recent').innerHTML=rec.length?rec.map(rowHTML).join(''):'<p class="empty">กดปุ่ม + เพื่อจดรายการแรก หรือไปที่แท็บอ่านสลิป</p>';
 }
 function renderList(){
-  const fa=$('#fAcc'),keep=fa.value;
+  const fa=$('#fAcc'),keep=pendAcc!=null?pendAcc:fa.value;pendAcc=null;
   fa.innerHTML='<option value="">ทุกบัญชี</option>'+S.accs.map(a=>`<option${a===keep?' selected':''}>${esc(a)}</option>`).join('');
   const fp=$('#fProj'),kp=fp.value;
   fp.innerHTML='<option value="">ทุกโครงการ</option><option value="-"'+(kp==='-'?' selected':'')+'>เฉพาะส่วนตัว</option>'+S.projects.map(p=>`<option value="${esc(p.id)}"${p.id===kp?' selected':''}>${esc(p.name)}</option>`).join('');
@@ -1389,6 +1428,9 @@ $('#wipe').onclick=()=>confirmBox('ลบข้อมูลทั้งหมด
 /* ---------- events ---------- */
 $$('.tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $('#setOpen').onclick=openBalModal;
+$$('[data-am]').forEach(b=>b.onclick=()=>{S.accMode=b.dataset.am;save();renderAccSum()});
+let pendAcc=null;
+$('#accSum').addEventListener('click',e=>{const b=e.target.closest('[data-sacc]');if(!b)return;pendAcc=b.dataset.sacc;$('#q').value='';$('#fType').value='';setView('list')});
 $('#fab').onclick=()=>{
   const pj=view==='proj'?curProj:'';
   openModal('เพิ่มรายการ',`<div class="menu">
