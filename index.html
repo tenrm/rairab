@@ -95,6 +95,21 @@ textarea{min-height:96px;resize:vertical}
 
   <section id="v-home">
     <p class="hint" id="projNote" hidden></p>
+    <style>
+    .bal{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+    .bal:last-of-type{border-bottom:0}
+    .bal b{font-size:17px;white-space:nowrap}.bal .neg{color:var(--acc)}
+    .bal small{display:block;color:var(--mut);font-size:13px}
+    .baltot{display:flex;justify-content:space-between;font-weight:600;padding-top:10px;margin-top:4px;border-top:2px solid var(--ink)}
+    .orow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;margin-bottom:8px}
+    .orow input{min-height:40px;padding:6px 8px}
+    .orow span{font-size:15px;padding-bottom:8px;overflow-wrap:anywhere}
+    </style>
+    <div class="card">
+      <h2>ยอดเงินในบัญชี</h2>
+      <div id="bals"></div>
+      <div class="btns"><button class="btn ghost" id="setOpen">ตั้งยอดตั้งต้น</button></div>
+    </div>
     <div class="card">
       <h2>ใช้ไปกับอะไร</h2>
       <div class="seg2" role="group" aria-label="ประเภท"><button data-cm="exp" aria-pressed="true">รายจ่าย</button><button data-cm="inc" aria-pressed="false">รายรับ</button></div>
@@ -341,10 +356,9 @@ function findDate(flat){
 function pickAcc(bank,accs,dig){
   if(!bank)return '';
   const b=bank.toLowerCase(),c=(accs||[]).filter(a=>a.toLowerCase().includes(b));
-  if(dig&&c.length>1){
-    const hit=c.find(a=>(a.match(/\d{3,}/g)||[]).some(x=>dig.endsWith(x)||dig.includes(x)||x.endsWith(dig)));
-    if(hit)return hit;
-  }
+  const dm=a=>(a.match(/\d{3,}/g)||[]).some(x=>dig.endsWith(x)||dig.includes(x)||x.endsWith(dig));
+  if(dig&&c.length>1){const hit=c.find(dm);if(hit)return hit}
+  if(dig&&!c.some(dm)){const g=(accs||[]).filter(dm);if(g.length===1)return g[0]}
   return c.find(a=>a.toLowerCase().startsWith(b))||c[0]||'';
 }
 function maskDigits(lines){
@@ -424,23 +438,26 @@ function parseSlip(rawText,qr,ctx){
   const qrBank=qr&&BANK_CODES[qr.bankCode]||'';
   const sBank=qrBank||(hits[0]&&hits[0].name)||'';
   let rBank='';
-  const ri=recip?flat.indexOf(recip.slice(0,6)):-1;
+  const si=sender?flat.indexOf(sender.slice(0,6)):-1;
+  let ri=recip?flat.indexOf(recip.slice(0,6),si>=0?si+1:0):-1;
+  if(ri<0&&recip)ri=flat.indexOf(recip.slice(0,6));
   if(ri>=0){const h=hits.find(h=>h.i>ri);if(h)rBank=h.name}
   if(!rBank){const h=hits.find(h=>h.name!==sBank);if(h)rBank=h.name}
   const md=maskDigits(lines),sDig=md[0]||'',rDig=md[1]||'';
   let acc=pickAcc(type==='inc'?rBank:sBank,ctx.accs,type==='inc'?rDig:sDig);
   const who=type==='inc'?sender:recip;
   let cat=type==='trf'?'โอนระหว่างบัญชี':guessCat(who,flat,type,ctx);
-  let note=type==='trf'?('ไป '+(rBank||recip)).trim():who;
-  let t=type;
+  let note=type==='trf'?'':who;
+  let t=type,to=type==='trf'?pickAcc(rBank,ctx.accs,rDig):'';
+  if(type==='trf'&&!to)note=('ไป '+(rBank||recip)).trim();
   // money moved into the user's own wallet / card bill: a transfer, not spending
   if(sBank!=='TrueMoney'&&(WALLET_RE.test(recip)||(/เติมเงิน|top\s?up/i.test(flat)&&WALLET_RE.test(flat)))){
-    t='trf';cat='โอนระหว่างบัญชี';note='เติม TrueMoney';
+    t='trf';cat='โอนระหว่างบัญชี';note='เติม TrueMoney';to=pickAcc('TrueMoney',ctx.accs);
   }else if(/บัตรเครดิต|credit\s?card/i.test(flat)&&/โลตัส|lotus/i.test(flat)&&/ชำระ|payment|จ่าย/i.test(flat)){
-    t='trf';cat='โอนระหว่างบัญชี';note='ชำระบัตรเครดิตโลตัส';
+    t='trf';cat='โอนระหว่างบัญชี';note='ชำระบัตรเครดิตโลตัส';to=(ctx.accs||[]).find(a=>/โลตัส|lotus/i.test(a))||'';
   }
   if(t==='trf'&&type!=='trf')acc=pickAcc(sBank,ctx.accs,sDig);
-  return{type:t,amount,date,time,cat,acc,note,ref,bank:sBank,sender,recip,payee:who};
+  return{type:t,amount,date,time,cat,acc,to,note,ref,bank:sBank,sender,recip,payee:who};
 }
 
 /* ---- statements ---- */
@@ -525,6 +542,7 @@ function load(){
   for(const k in DEF)if(S[k]==null)S[k]=clone(DEF[k]);
   if(!S.v2){for(const a of NEW_ACCS)if(!S.accs.includes(a))S.accs.push(a);S.v2=1}
   if(!S.v4){for(const a of['กรุงไทย','กรุงเทพ'])if(!S.accs.includes(a)){const i=S.accs.indexOf('ออมสิน');S.accs.splice(i>=0?i:S.accs.length,0,a)}S.v4=1}
+  if(!S.open||typeof S.open!=='object')S.open={};
   if(!Array.isArray(S.projects))S.projects=[];
   if(!S.pcats||!S.pcats.exp)S.pcats=clone(DEF_PCATS);
 }
@@ -569,12 +587,43 @@ const sortTx=a=>a.sort((x,y)=>(y.date+(y.time||'')).localeCompare(x.date+(x.time
 function rowHTML(t){
   const sign=t.type==='exp'?'−':t.type==='inc'?'+':'';
   const dl=view==='proj'&&t.date?(()=>{const[y,m,d]=t.date.split('-').map(Number);return d+' '+TMS[m-1]+' '+String(y+543).slice(2)})():'';
-  const sub=[dl,t.note,t.doc&&'เลขที่ '+t.doc,t.acc,view==='proj'?'':t.time].filter(Boolean).map(esc).join(' · ');
+  const accTxt=t.type==='trf'?`${t.acc||'?'} → ${t.to||'?'}`:t.acc;
+  const sub=[dl,t.note,t.doc&&'เลขที่ '+t.doc,accTxt,view==='proj'?'':t.time].filter(Boolean).map(esc).join(' · ');
   const tag=t.proj&&view!=='proj'?`<span class="tag">${esc(projName(t.proj))}</span>`:'';
   const memo=t.memo?`<small class="memo">${esc(t.memo.length>90?t.memo.slice(0,90)+'…':t.memo)}</small>`:'';
   return `<button class="tx" data-id="${esc(t.id)}"><span class="tc"><b>${tag}${esc(shortCat(t.cat)||TL[t.type])}</b><small>${sub}</small>${memo}</span><span class="ta num ${t.type}">${sign}${money(t.amount)}</span></button>`;
 }
+function accBalance(a){
+  const o=S.open&&S.open[a];if(!o)return null;
+  let b=+o.amt||0;
+  for(const t of S.tx){
+    if(!t.date||t.date<=o.date)continue;
+    if(t.acc===a)b+=t.type==='inc'?t.amount:-t.amount;
+    if(t.type==='trf'&&t.to===a)b+=t.amount;
+  }
+  return Math.round(b*100)/100;
+}
+function renderBals(){
+  const set=S.accs.filter(a=>S.open[a]);
+  if(!set.length){$('#bals').innerHTML='<p class="empty">กด "ตั้งยอดตั้งต้น" แล้วใส่ยอดเงินปัจจุบันของแต่ละบัญชี แอปจะบวกลบตามรายการที่จดหลังจากนั้นให้เอง เงินโอนระหว่างบัญชีจะหักบัญชีต้นทางและเพิ่มบัญชีปลายทาง บัตรเครดิตให้ใส่ยอดค้างชำระเป็นค่าติดลบ</p>';return}
+  let tot=0;
+  $('#bals').innerHTML=set.map(a=>{const b=accBalance(a);tot+=b;const o=S.open[a];const [y,m,d]=o.date.split('-').map(Number);return `<div class="bal"><span>${esc(a)}<small>ตั้งยอด ${money(o.amt)} ณ ${d} ${TMS[m-1]} ${String(y+543).slice(2)}</small></span><b class="num${b<0?' neg':''}">${money(b)}</b></div>`}).join('')+
+  `<div class="baltot"><span>รวมทุกบัญชี</span><span class="num">${money(tot)}</span></div>`+
+  (S.accs.length>set.length?`<p class="hint" style="margin-top:8px">ยังไม่ได้ตั้งยอด: ${S.accs.filter(a=>!S.open[a]).map(esc).join(', ')}</p>`:'');
+}
+function openBalModal(){
+  const t=ymd(new Date());
+  openModal('ตั้งยอดตั้งต้น',`<p class="hint">ใส่ยอดเงิน ณ สิ้นวันที่เลือก แอปจะนับเฉพาะรายการหลังวันนั้น · บัตรเครดิตใส่ยอดค้างเป็นค่าติดลบ เช่น -5000 · เว้นว่าง = ไม่ติดตาม</p>
+${S.accs.map((a,i)=>{const o=S.open[a];return `<div class="orow"><span>${esc(a)}</span><label class="fld" style="margin:0"><span style="font-size:13px;padding:0">ยอด (บาท)</span><input id="ob${i}" inputmode="decimal" value="${o?o.amt:''}"></label><label class="fld" style="margin:0"><span style="font-size:13px;padding:0">ณ วันที่</span><input type="date" id="od${i}" value="${o?o.date:t}"></label></div>`}).join('')}
+<div class="btns"><button class="btn acc" id="obSave">บันทึก</button><button class="btn ghost" id="obCancel">ยกเลิก</button></div>`);
+  $('#obSave').onclick=()=>{
+    S.accs.forEach((a,i)=>{const v=$('#ob'+i).value.replace(/[,\s]/g,''),d=$('#od'+i).value;if(v!==''&&!isNaN(+v)&&d)S.open[a]={amt:+v,date:d};else delete S.open[a]});
+    save();closeModal();render();toast('บันทึกยอดตั้งต้นแล้ว');
+  };
+  $('#obCancel').onclick=closeModal;
+}
 function renderHome(){
+  renderBals();
   const all=monthTx(),tx=S.projIn?all:all.filter(t=>!t.proj),inc=sumT(tx,'inc'),exp=sumT(tx,'exp');
   const pt=all.filter(t=>t.proj),pn=$('#projNote');
   pn.hidden=S.projIn||!pt.length;
@@ -600,7 +649,7 @@ function renderList(){
   fp.innerHTML='<option value="">ทุกโครงการ</option><option value="-"'+(kp==='-'?' selected':'')+'>เฉพาะส่วนตัว</option>'+S.projects.map(p=>`<option value="${esc(p.id)}"${p.id===kp?' selected':''}>${esc(p.name)}</option>`).join('');
   fp.hidden=!S.projects.length;
   const q=$('#q').value.trim().toLowerCase(),ft=$('#fType').value,fv=fa.value,pv=fp.value;
-  const tx=sortTx(monthTx().filter(t=>(!ft||t.type===ft)&&(!fv||t.acc===fv)&&(!pv||(pv==='-'?!t.proj:t.proj===pv))&&(!q||[t.cat,t.note,t.memo,t.acc,t.doc,projName(t.proj),String(t.amount)].join(' ').toLowerCase().includes(q))));
+  const tx=sortTx(monthTx().filter(t=>(!ft||t.type===ft)&&(!fv||t.acc===fv||t.to===fv)&&(!pv||(pv==='-'?!t.proj:t.proj===pv))&&(!q||[t.cat,t.note,t.memo,t.acc,t.to,t.doc,projName(t.proj),String(t.amount)].join(' ').toLowerCase().includes(q))));
   if(!tx.length){$('#list').innerHTML='<p class="empty">ไม่มีรายการ</p>';return}
   let html='',day='';
   for(const t of tx){
@@ -674,7 +723,8 @@ function formHTML(p,d){
 <label class="fld big"><span>จำนวนเงิน (บาท)</span><input id="${p}amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${d.amount!=null&&d.amount!==''?(+d.amount).toFixed(2):''}"></label>
 <div class="row2"><label class="fld"><span>วันที่</span><input type="date" id="${p}date" value="${esc(d.date||ymd(new Date()))}"></label><label class="fld"><span>เวลา</span><input type="time" id="${p}time" value="${esc(d.time||'')}"></label></div>
 <div class="row2"${S.projects.length?'':' hidden'}><label class="fld"><span>โครงการ</span><select id="${p}proj" class="projSel" data-p="${p}">${projOpts(d.proj||'')}</select></label><label class="fld" id="${p}docw"${d.proj?'':' hidden'}><span>เลขที่ใบเสร็จ/หลักฐาน</span><input id="${p}doc" autocomplete="off" value="${esc(d.doc||'')}"></label></div>
-<div class="row2"><label class="fld"><span>${d.proj?'หมวดงบ':'หมวด'}</span><select id="${p}cat">${catOpts(d.type,d.cat,d.proj)}</select></label><label class="fld"><span>บัญชี</span><select id="${p}acc">${accOpts(d.acc)}</select></label></div>
+<div class="row2"><label class="fld"><span>${d.proj?'หมวดงบ':'หมวด'}</span><select id="${p}cat">${catOpts(d.type,d.cat,d.proj)}</select></label><label class="fld"><span id="${p}accl">${d.type==='trf'?'จากบัญชี':'บัญชี'}</span><select id="${p}acc">${accOpts(d.acc)}</select></label></div>
+<div class="row2" id="${p}tow"${d.type==='trf'?'':' hidden'}><span></span><label class="fld"><span>ไปบัญชี</span><select id="${p}to">${accOpts(d.to)}</select></label></div>
 <label class="fld"><span>ร้าน / ผู้รับ</span><input id="${p}note" autocomplete="off" value="${esc(d.note||'')}"></label>
 <label class="fld"><span>หมายเหตุ / รายละเอียดเพิ่มเติม</span><textarea id="${p}memo" rows="2" style="min-height:64px" placeholder="เช่น ซื้อของให้ใคร ใช้ในกิจกรรมอะไร">${esc(d.memo||'')}</textarea></label>`;
 }
@@ -683,7 +733,7 @@ function readForm(p){
   const type=(document.querySelector(`input[name="${p}type"]:checked`)||{}).value||'exp';
   const amount=Math.round(parseFloat(String(g('amount').value).replace(/[,\s]/g,''))*100)/100;
   const proj=g('proj')?g('proj').value:'';
-  return{type,amount,date:g('date').value,time:g('time').value,cat:g('cat').value,acc:g('acc').value,note:g('note').value.trim(),memo:g('memo')?g('memo').value.trim():'',proj,doc:proj&&g('doc')?g('doc').value.trim():''};
+  return{type,amount,date:g('date').value,time:g('time').value,cat:g('cat').value,acc:g('acc').value,note:g('note').value.trim(),memo:g('memo')?g('memo').value.trim():'',to:type==='trf'&&g('to')?g('to').value:'',proj,doc:proj&&g('doc')?g('doc').value.trim():''};
 }
 function validate(f){
   if(!(f.amount>0)){toast('ใส่จำนวนเงินให้ถูกต้อง');return false}
@@ -696,6 +746,8 @@ document.addEventListener('change',e=>{
     const p=el.name.slice(0,-4),sel=document.getElementById(p+'cat'),pj=document.getElementById(p+'proj');
     const proj=pj?pj.value:'';
     if(sel)sel.innerHTML=catOpts(el.value,defCat(el.value,proj),proj);
+    const tw=document.getElementById(p+'tow'),al=document.getElementById(p+'accl');
+    if(tw)tw.hidden=el.value!=='trf';if(al)al.textContent=el.value==='trf'?'จากบัญชี':'บัญชี';
   }
   if(el.classList.contains('projSel')){
     const p=el.dataset.p,proj=el.value,sel=document.getElementById(p+'cat');
@@ -775,6 +827,29 @@ function prepCanvas(img){
   for(let i=0,j=0;i<p.length;i+=4,j++){const v=Math.max(0,Math.min(255,(L[j]-lo)*k));p[i]=p[i+1]=p[i+2]=v}
   g.putImageData(id,0,0);return cv;
 }
+const dayDiff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5);
+function findPair(f,self){
+  const near=t=>t!==self&&Math.abs(t.amount-f.amount)<0.005&&Math.abs(dayDiff(t.date,f.date))<=1;
+  let strong=true;
+  const t=S.tx.find(t=>{
+    if(!near(t))return false;
+    if(f.type==='trf')return (f.to&&t.type==='inc'&&t.acc===f.to)||(t.type==='trf'&&!t.acc&&f.acc&&t.to===f.to)||(t.type==='trf'&&!t.to&&f.to&&t.acc===f.acc);
+    if(f.type==='inc')return !!t.acc&&t.acc!==f.acc&&((t.type==='trf'&&!t.to)||(t.type==='exp'&&isMe(t.note,S.me)));
+    if(f.type==='exp')return (t.type==='inc'&&!!t.acc&&t.acc!==f.acc&&(t.src==='statement'||isMe(t.note,S.me)))||(t.type==='trf'&&!t.acc&&!!t.to&&t.to!==f.acc);
+    return false;
+  });
+  if(!t)return null;
+  if(f.type==='exp'&&t.type==='inc'&&!isMe(t.note,S.me))strong=false;
+  return{t,strong};
+}
+function applyPair(f,t){
+  if(t.type==='inc')Object.assign(t,{type:'trf',cat:'โอนระหว่างบัญชี',to:t.acc,acc:f.acc||'',note:t.note||f.note});
+  else if(t.type==='exp')Object.assign(t,{type:'trf',cat:'โอนระหว่างบัญชี',to:f.acc});
+  else{if(!t.acc&&f.type!=='inc')t.acc=f.acc;if(!t.to)t.to=f.type==='inc'?f.acc:(f.to||'')}
+  if(f.ref&&!t.ref)t.ref=f.ref;
+  if(f.memo&&!t.memo)t.memo=f.memo;
+}
+const pairTxt=t=>`${TL[t.type]} ${money(t.amount)} · ${t.acc||'?'}${t.type==='trf'?' → '+(t.to||'?'):''} · ${t.date}`;
 function isDup(d,self){
   return S.tx.some(t=>t!==self&&((d.ref&&t.ref===d.ref)||(t.amount===d.amount&&t.date===d.date&&d.time&&t.time===d.time)));
 }
@@ -830,6 +905,7 @@ function renderCard(it){
   if(it.qr&&it.qr.bankCode)b.push('<span class="bd">อ่าน QR สลิปได้</span>');
   if(d.ref)b.push(`<span class="bd">Ref ${esc(d.ref.slice(0,24))}</span>`);
   if(d.dup)b.push('<span class="bd warn">อาจบันทึกไปแล้ว</span>');
+  else{const pr=findPair(d);if(pr&&pr.strong)b.push(`<span class="bd warn">จะรวมกับรายการเดิม: ${esc(pairTxt(pr.t))}</span>`)}
   if(it.err)b.push(`<span class="bd warn">${esc(it.err)}</span>`);
   if(d.amount==null)b.push('<span class="bd warn">หาจำนวนเงินไม่เจอ ใส่เอง</span>');
   el.innerHTML=`<div class="slipc">${thumb}<div><div class="badges">${b.join('')}</div>${formHTML(p,d)}
@@ -839,7 +915,10 @@ function renderCard(it){
 function saveSlip(it,quiet){
   const p='s'+it.id+'-',f=readForm(p);
   if(!validate(f))return false;
-  S.tx.push({id:uid(),created:Date.now(),ref:it.d.ref||'',...f});learn(f);
+  f.ref=it.d.ref||'';
+  const pr=findPair(f);
+  if(pr&&pr.strong){applyPair(f,pr.t);removeSlip(it);if(!quiet){save();toast('รวมกับรายการเดิมเป็นโอนระหว่างบัญชีแล้ว')}return true}
+  S.tx.push({id:uid(),created:Date.now(),...f});learn(f);
   removeSlip(it);if(!quiet){save();toast('บันทึกแล้ว')}
   return true;
 }
@@ -1056,18 +1135,32 @@ async function openStatement(password){
     stMsg('เปิดไฟล์ไม่ได้: '+(e.message||e));
   }
 }
+function stIsDup(r){
+  return S.tx.some(t=>Math.abs(t.amount-r.amount)<0.005&&t.date===r.date&&(
+    (r.acc&&t.acc===r.acc&&(t.type===r.type||(r.type==='exp'&&t.type==='trf')))||
+    (r.type==='inc'&&t.type==='trf'&&t.to===r.acc)||
+    (r.to&&t.type==='trf'&&t.to===r.to)));
+}
 function parseStmt(){
   const acc=$('#stAcc').value,mode=$('#stMode').value;
-  stRows=parseStatement(stLines,{mode},ctx()).map(r=>({...r,dup:S.tx.some(t=>t.date===r.date&&Math.abs(t.amount-r.amount)<0.005&&(!t.acc||!acc||t.acc===acc))}));
+  const cash=S.accs.find(a=>/เงินสด|cash/i.test(a))||'';
+  stRows=parseStatement(stLines,{mode},ctx()).map(r=>{
+    const x={...r,acc,to:''};
+    if(r.type==='trf'){if(mode==='card'){x.acc='';x.to=acc}else x.to=cash}
+    x.dup=stIsDup(x);
+    if(!x.dup){const pr=findPair({type:x.type,amount:x.amount,date:x.date,acc:x.acc,to:x.to});if(pr){x.pair=pr.t;x.strong=pr.strong}}
+    return x;
+  });
   renderStmt();
 }
 function renderStmt(){
   const n=stRows.length,d=stRows.filter(r=>r.dup).length;
   if(!n){stMsg(`ไม่พบรายการที่อ่านได้จาก ${stName} (อ่านได้ ${stLines.length} บรรทัด) ลองเปลี่ยน "ชนิด" หรือส่งไฟล์ตัวอย่างมาให้ปรับ`);$('#stOut').innerHTML=stLines.length?`<details><summary>ข้อความที่อ่านได้</summary><pre>${esc(stLines.slice(0,400).join('\n'))}</pre></details>`:'';return}
   const e=stRows.filter(r=>r.type==='exp').reduce((s,r)=>s+r.amount,0),i=stRows.filter(r=>r.type==='inc').reduce((s,r)=>s+r.amount,0);
-  stMsg(`พบ ${n} รายการ · จ่าย ${money(e)} · รับ ${money(i)}${d?` · ${d} รายการน่าจะบันทึกไว้แล้ว (ไม่ได้ติ๊กไว้)`:''}`);
+  const pc=stRows.filter(r=>r.pair).length;
+  stMsg(`พบ ${n} รายการ · จ่าย ${money(e)} · รับ ${money(i)}${d?` · ${d} รายการน่าจะบันทึกไว้แล้ว (ไม่ได้ติ๊กไว้)`:''}${pc?` · ${pc} รายการน่าจะเป็นเงินโอนระหว่างบัญชีของคุณ`:''}`);
   $('#stOut').innerHTML=`<div class="btns" style="margin:0 0 6px"><button class="btn acc" id="stImp">นำเข้ารายการที่เลือก</button><button class="btn ghost" id="stAll">เลือกทั้งหมด</button><button class="btn ghost" id="stNone">ไม่เลือกเลย</button></div>`+
-  stRows.map((r,k)=>{const[y,m,dd]=r.date.split('-').map(Number);return `<div class="str${r.dup?' dup':''}"><input type="checkbox" id="st${k}-on" aria-label="เลือก"${r.dup?'':' checked'}><div><div class="sd">${dd} ${TMS[m-1]} ${String(y+543).slice(2)}${r.dup?' · อาจซ้ำ':''}</div></div><div class="sa num ${r.type==='exp'?'':'inc'}" style="color:${r.type==='exp'?'var(--acc)':r.type==='inc'?'var(--inc)':'var(--mut)'}">${r.type==='exp'?'−':r.type==='inc'?'+':''}${money(r.amount)}</div><div class="sx"><input id="st${k}-note" value="${esc(r.desc)}" aria-label="รายละเอียด"><select id="st${k}-type" data-k="${k}" class="stType" aria-label="ประเภท">${['exp','inc','trf'].map(t=>`<option value="${t}"${r.type===t?' selected':''}>${TL[t]}</option>`).join('')}</select><select id="st${k}-cat" aria-label="หมวด">${catOpts(r.type,r.cat)}</select></div></div>`}).join('')+
+  stRows.map((r,k)=>{const[y,m,dd]=r.date.split('-').map(Number);return `<div class="str${r.dup?' dup':''}"><input type="checkbox" id="st${k}-on" aria-label="เลือก"${r.dup?'':' checked'}><div><div class="sd">${dd} ${TMS[m-1]} ${String(y+543).slice(2)}${r.dup?' · อาจซ้ำ':r.pair?' · พบรายการคู่โอน':''}</div></div><div class="sa num ${r.type==='exp'?'':'inc'}" style="color:${r.type==='exp'?'var(--acc)':r.type==='inc'?'var(--inc)':'var(--mut)'}">${r.type==='exp'?'−':r.type==='inc'?'+':''}${money(r.amount)}</div><div class="sx"><input id="st${k}-note" value="${esc(r.desc)}" aria-label="รายละเอียด"><select id="st${k}-type" data-k="${k}" class="stType" aria-label="ประเภท">${['exp','inc','trf'].map(t=>`<option value="${t}"${r.type===t?' selected':''}>${TL[t]}</option>`).join('')}</select><select id="st${k}-cat" aria-label="หมวด">${catOpts(r.type,r.cat)}</select>${r.pair?`<select id="st${k}-pm" aria-label="จับคู่" style="grid-column:1/-1"><option value="merge"${r.strong?' selected':''}>รวมกับ: ${esc(pairTxt(r.pair))} (เป็นโอนระหว่างบัญชี)</option><option value="new"${r.strong?'':' selected'}>ไม่ใช่ นำเข้าเป็นรายการใหม่</option></select>`:''}</div></div>`}).join('')+
   `<details><summary>ข้อความที่อ่านได้จากไฟล์</summary><pre>${esc(stLines.slice(0,400).join('\n'))}</pre></details>`;
 }
 $('#stFile').addEventListener('change',async e=>{
@@ -1078,18 +1171,25 @@ $('#stPwGo').onclick=()=>openStatement($('#stPwIn').value);
 $('#stPwIn').addEventListener('keydown',e=>{if(e.key==='Enter')openStatement($('#stPwIn').value)});
 ['stMode','stAcc'].forEach(id=>$('#'+id).addEventListener('change',()=>{if(stLines.length)parseStmt()}));
 $('#stOut').addEventListener('change',e=>{
-  if(e.target.classList.contains('stType')){const k=e.target.dataset.k,t=e.target.value;stRows[k].type=t;$(`#st${k}-cat`).innerHTML=catOpts(t,defCat(t,''))}
+  if(e.target.classList.contains('stType')){const k=e.target.dataset.k,t=e.target.value,r=stRows[k],sa=$('#stAcc').value;r.type=t;if(t!=='trf'){r.acc=sa;r.to=''}else if(!r.acc&&!r.to)r.acc=sa;$(`#st${k}-cat`).innerHTML=catOpts(t,defCat(t,''))}
 });
 $('#stOut').addEventListener('click',e=>{
+  if(e.target.id==='stSetBal'){const b=e.target.dataset;S.open=S.open||{};S.open[b.acc]={amt:+b.amt,date:b.date};save();e.target.closest('.card').innerHTML=`<b>ตั้งยอด ${esc(b.acc)} = ${money(+b.amt)} บาท ณ ${esc(b.date)} แล้ว</b>`;return}
   if(e.target.id==='stAll'||e.target.id==='stNone')stRows.forEach((r,k)=>$(`#st${k}-on`).checked=e.target.id==='stAll');
   if(e.target.id==='stImp'){
-    const acc=$('#stAcc').value;let n=0;
+    const acc=$('#stAcc').value;let n=0,m=0;
+    const lastB=stRows.filter(r=>r.bal!=null).pop();
     stRows.forEach((r,k)=>{
       if(!$(`#st${k}-on`).checked)return;
-      const f={type:$(`#st${k}-type`).value,amount:r.amount,date:r.date,time:'',cat:$(`#st${k}-cat`).value,acc,note:$(`#st${k}-note`).value.trim(),proj:'',doc:''};
+      const type=$(`#st${k}-type`).value;
+      const f={type,amount:r.amount,date:r.date,time:'',cat:$(`#st${k}-cat`).value,acc:type==='trf'?r.acc:acc,to:type==='trf'?r.to:'',note:$(`#st${k}-note`).value.trim(),proj:'',doc:''};
+      const pm=$(`#st${k}-pm`);
+      if(r.pair&&pm&&pm.value==='merge'&&S.tx.includes(r.pair)){applyPair(f,r.pair);m++;return}
       S.tx.push({id:uid(),created:Date.now(),ref:'',src:'statement',...f});learn(f);n++;
     });
-    save();stRows=[];stLines=[];$('#stOut').innerHTML='';stMsg(`นำเข้า ${n} รายการแล้ว`);toast(`นำเข้า ${n} รายการ`);
+    save();stRows=[];stLines=[];
+    stMsg(`นำเข้า ${n} รายการใหม่${m?` · รวมเป็นโอนระหว่างบัญชี ${m} รายการ`:''}`);toast(`นำเข้า ${n} รายการ`);
+    $('#stOut').innerHTML=lastB?`<div class="card" style="background:var(--bg)"><b>ยอดคงเหลือท้าย statement: ${money(lastB.bal)} บาท</b><p class="hint">ณ วันที่ ${esc(lastB.date)} · ในแอปตอนนี้ ${acc} ${(()=>{const b=accBalance(acc);return b==null?'ยังไม่ได้ตั้งยอด':'= '+money(b)+' บาท'})()}</p><div class="btns" style="margin-top:0"><button class="btn" id="stSetBal" data-acc="${esc(acc)}" data-amt="${lastB.bal}" data-date="${esc(lastB.date)}">ตั้งยอด ${esc(acc)} ตาม statement</button></div></div>`:'';
   }
 });
 
@@ -1110,7 +1210,7 @@ function download(name,text,mime){
 $('#expJson').onclick=()=>download(`rairab-backup-${ymd(new Date())}.json`,JSON.stringify({app:'rairab',v:1,saved:new Date().toISOString(),...S},null,1),'application/json');
 function csvText(rows){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')}
 $('#expCsv').onclick=()=>{
-  const rows=[['วันที่','เวลา','ประเภท','หมวด','บัญชี','จำนวนเงิน','ร้าน/ผู้รับ','หมายเหตุ','โครงการ','เลขที่หลักฐาน','รหัสอ้างอิง']].concat(sortTx(S.tx.slice()).reverse().map(t=>[t.date,t.time,TL[t.type],t.cat,t.acc,t.type==='exp'?-t.amount:t.amount,t.note,t.memo,projName(t.proj),t.doc,t.ref]));
+  const rows=[['วันที่','เวลา','ประเภท','หมวด','บัญชี','ไปบัญชี','จำนวนเงิน','ร้าน/ผู้รับ','หมายเหตุ','โครงการ','เลขที่หลักฐาน','รหัสอ้างอิง']].concat(sortTx(S.tx.slice()).reverse().map(t=>[t.date,t.time,TL[t.type],t.cat,t.acc,t.to||'',t.type==='exp'?-t.amount:t.amount,t.note,t.memo,projName(t.proj),t.doc,t.ref]));
   download(`rairab-${ymd(new Date())}.csv`,csvText(rows),'text/csv');
 };
 $('#impJsonBtn').onclick=()=>$('#impJson').click();
@@ -1125,6 +1225,7 @@ $('#impJson').addEventListener('change',async e=>{
     if(Array.isArray(o.accs))S.accs=[...new Set([...S.accs,...o.accs])];
     if(Array.isArray(o.me))S.me=[...new Set([...S.me,...o.me])];
     if(o.rules)S.rules={...o.rules,...S.rules};
+    if(o.open&&typeof o.open==='object')S.open={...o.open,...S.open};
     if(Array.isArray(o.projects)){const pid=new Set(S.projects.map(p=>p.id));for(const p of o.projects)if(p&&p.id&&!pid.has(p.id))S.projects.push(p)}
     if(o.pcats&&o.pcats.exp){S.pcats.exp=[...new Set([...S.pcats.exp,...o.pcats.exp])];S.pcats.inc=[...new Set([...S.pcats.inc,...(o.pcats.inc||[])])]}
     save();render();toast(`นำเข้า ${n} รายการ`);
@@ -1135,6 +1236,7 @@ $('#wipe').onclick=()=>confirmBox('ลบข้อมูลทั้งหมด
 
 /* ---------- events ---------- */
 $$('.tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+$('#setOpen').onclick=openBalModal;
 $('#fab').onclick=()=>view==='slip'?$('#slipFile').click():openTx(null,{proj:view==='proj'?curProj:''});
 $('#mPrev').onclick=()=>{cur.m--;if(cur.m<0){cur.m=11;cur.y--}render()};
 $('#mNext').onclick=()=>{cur.m++;if(cur.m>11){cur.m=0;cur.y++}render()};
