@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&family=Red+Hat+Display:wght@700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--panel:light-dark(#f3f5fa,#0f1b3d);--ink:light-dark(#111a33,#eef1f8);--mut:light-dark(#566078,#9aa3bb);--line:light-dark(#dde2ec,#24325c);--band:#0b1f4b;--acc:light-dark(#e0115f,#ff5592);--inc:light-dark(#08775a,#43d3a0);--warn:light-dark(#9a5b00,#ffb347)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--panel:light-dark(#f3f5fa,#0f1b3d);--ink:light-dark(#111a33,#eef1f8);--mut:light-dark(#566078,#9aa3bb);--line:light-dark(#dde2ec,#24325c);--band:#0b1f4b;--bandInk:#fff;--bandSub:#c9d3ef;--bandLine:#3a4f86;--bandBox:#13295f;--bandExp:#ff8fb6;--bandInc:#7fe8c2;--btn:#0b1f4b;--btnInk:#fff;--fab:var(--acc);--acc:light-dark(#e0115f,#ff5592);--inc:light-dark(#08775a,#43d3a0);--warn:light-dark(#9a5b00,#ffb347)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -31,19 +31,19 @@ h2{font-size:18px;margin:0 0 10px}
 <body>
 
 <style>
-.band{background:var(--band);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 20px}
+.band{background:var(--band);color:var(--bandInk);padding:calc(14px + env(safe-area-inset-top)) 0 20px}
 .band .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .band h1{font-size:20px;margin:0;font-weight:600}
-.store{font-size:13px;color:#c9d3ef}
+.store{font-size:13px;color:var(--bandSub)}
 .month{display:flex;align-items:center;gap:6px;margin-top:14px}
 .month b{font-size:clamp(26px,7vw,40px);line-height:1.1;font-weight:600;flex:1}
-.month button{width:44px;height:44px;border-radius:50%;border:1px solid #3a4f86;background:transparent;color:#fff;font-size:24px;line-height:1}
+.month button{width:44px;height:44px;border-radius:50%;border:1px solid var(--bandLine);background:transparent;color:var(--bandInk);font-size:24px;line-height:1}
 .tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
-.tot div{background:#13295f;border-radius:12px;padding:10px 12px}
-.tot span{display:block;font-size:13px;color:#c9d3ef}
+.tot div{background:var(--bandBox);border-radius:12px;padding:10px 12px}
+.tot span{display:block;font-size:13px;color:var(--bandSub)}
 .tot b{font-size:clamp(14px,4.1vw,26px);line-height:1.2;display:block;white-space:nowrap}
 @media(max-width:340px){.tot{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tot div:last-child{grid-column:1/-1}}
-.tot .e b{color:#ff8fb6}.tot .i b{color:#7fe8c2}
+.tot .e b{color:var(--bandExp)}.tot .i b{color:var(--bandInc)}
 </style>
 <header class="band">
   <div class="wrap">
@@ -59,7 +59,7 @@ main{padding-top:18px}
 .empty{color:var(--mut);margin:6px 0}
 .seg2{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px;gap:2px;margin-bottom:12px}
 .seg2 button{border:0;background:transparent;border-radius:999px;padding:6px 14px;min-height:36px}
-.seg2 button[aria-pressed=true]{background:var(--band);color:#fff}
+.seg2 button[aria-pressed=true]{background:var(--btn);color:var(--btnInk)}
 .cb{margin:10px 0}
 .cbh{display:flex;justify-content:space-between;gap:8px;font-size:15px}
 .cbh small{color:var(--mut)}
@@ -69,7 +69,7 @@ main{padding-top:18px}
 .daily{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line)}
 .db{flex:1;height:100%;border:0;background:transparent;padding:0;display:flex;align-items:flex-end}
 .db i{display:block;width:100%;background:var(--acc);border-radius:3px 3px 0 0}
-.db:hover i,.db.on i{background:var(--band)}
+.db:hover i,.db.on i{background:var(--btn)}
 :root[data-theme=dark] .db:hover i,:root[data-theme=dark] .db.on i{background:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .db:hover i,:root:not([data-theme=light]) .db.on i{background:#fff}}
 .dax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
@@ -83,11 +83,11 @@ main{padding-top:18px}
 .ta.exp{color:var(--acc)}.ta.inc{color:var(--inc)}.ta.trf{color:var(--mut)}
 .dayh{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin:14px 0 2px;font-weight:600}
 .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}.filters input{grid-column:1/-1}
-.tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--band);color:#fff;margin-inline-end:4px;vertical-align:1px}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;background:var(--btn);color:var(--btnInk);margin-inline-end:4px;vertical-align:1px}
 input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
 textarea{min-height:96px;resize:vertical}
-.btn{border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--band);color:#fff;font-weight:600}
-.btn.acc{background:var(--acc)}
+.btn{border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--btn);color:var(--btnInk);font-weight:600}
+.btn.acc{background:var(--fab)}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .btn.danger{background:transparent;color:var(--acc);border:1px solid var(--acc)}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -207,6 +207,19 @@ textarea{min-height:96px;resize:vertical}
   </section>
 
   <section id="v-set" hidden>
+    <style>
+    .skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+    .skin{border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:0;overflow:hidden;text-align:start;min-height:44px}
+    .skin[aria-checked=true]{border-color:var(--fab);box-shadow:0 0 0 2px var(--fab)}
+    .skin i{display:flex;height:34px}
+    .skin i b{flex:1}
+    .skin span{display:block;padding:6px 10px;font-size:14px;color:var(--ink)}
+    </style>
+    <div class="card">
+      <h2>สีของแอป</h2>
+      <div class="skins" id="skins" role="radiogroup" aria-label="สีของแอป"></div>
+      <p class="hint" id="skinNote" style="margin-top:10px"></p>
+    </div>
     <div class="card">
       <h2>ชื่อของคุณบนสลิป</h2>
       <p class="hint">บรรทัดละหนึ่งชื่อ ใส่ให้ตรงกับที่ธนาคารแสดง เช่น "นาย สมชาย ใ" หรือชื่อภาษาอังกฤษ ใส่หลายแบบได้</p>
@@ -249,11 +262,11 @@ textarea{min-height:96px;resize:vertical}
 </main>
 
 <style>
-.fab{position:fixed;right:max(16px,calc(50% - 364px));bottom:calc(84px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:32px;line-height:1;box-shadow:0 6px 18px rgb(0 0 0/.25);z-index:5}
+.fab{position:fixed;right:max(16px,calc(50% - 364px));bottom:calc(84px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--fab);color:#fff;font-size:32px;line-height:1;box-shadow:0 6px 18px rgb(0 0 0/.25);z-index:5}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:6}
 .tabs button{border:0;background:transparent;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;color:var(--mut);padding:0 2px;white-space:nowrap}
 .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.tabs button[aria-current=page]{color:var(--acc);font-weight:600}
+.tabs button[aria-current=page]{color:var(--fab);font-weight:600}
 .modal{position:fixed;inset:0;background:rgb(5 10 25/.55);display:flex;align-items:flex-end;justify-content:center;z-index:10}
 .sheet{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 @media(min-width:700px){.modal{align-items:center}.sheet{border-radius:18px}}
@@ -261,7 +274,7 @@ textarea{min-height:96px;resize:vertical}
 .seg label{position:relative}
 .seg input{position:absolute;opacity:0;inset:0;min-height:0}
 .seg span{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:9px;font-size:15px;text-align:center}
-.seg input:checked+span{background:var(--band);color:#fff}
+.seg input:checked+span{background:var(--btn);color:var(--btnInk)}
 .seg input:focus-visible+span{outline:3px solid var(--acc)}
 .fld{display:block;margin-bottom:10px}
 .fld>span{display:block;font-size:14px;color:var(--mut);margin-bottom:3px}
@@ -566,6 +579,44 @@ let cur={y:today.getFullYear(),m:today.getMonth()},view='home',catMode='exp',cur
 function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2800)}
 function storeLabel(){$('#store').textContent=memOnly?'⚠ ไม่ได้บันทึกลงเครื่อง':S.tx.length+' รายการ'}
 
+/* ---------- color themes ---------- */
+const PASTEL=d=>{const D=[
+  ['อาทิตย์','#FFD6D6','#FFF5F5','#F3C3C3','#B3261E','#3B0D0D','#7A4040'],
+  ['จันทร์','#FFF3B0','#FFFCEB','#EEDF97','#8A6D00','#332A00','#6E6230'],
+  ['อังคาร','#FFD6EB','#FFF4FA','#F1C1DA','#B0306E','#3B0D24','#7A4062'],
+  ['พุธ','#D4F5D4','#F3FDF3','#BEE6BE','#2E7D32','#0F2A10','#476B49'],
+  ['พฤหัสบดี','#FFDDBF','#FFF6EE','#F0C7A3','#C25400','#3B1F05','#7A5434'],
+  ['ศุกร์','#D3E9FF','#F3F9FF','#BCD7F1','#1F63B5','#0B2340','#46607E'],
+  ['เสาร์','#E6DAFF','#F8F4FF','#D1C2F0','#6B3FB5','#24113F','#5F4C80']][d];
+  return{day:D[0],v:{band:D[1],bg:D[2],line:D[3],btn:D[4],ink:D[5],bandInk:D[5],mut:D[6],bandSub:D[6],bandLine:D[3],bandBox:'rgba(255,255,255,.6)',bandExp:'#B0003A',bandInc:'#1B6E2A',panel:'#FFFFFF',btnInk:'#FFFFFF',fab:D[4]}};
+};
+const SKINS={
+  navy:{name:'กรมท่า (เดิม)',sw:['#0b1f4b','#ffffff','#e0115f']},
+  dgreen:{name:'เขียวเข้ม',sw:['#006600','#ffffff','#e0115f'],v:{band:'#006600',bandInk:'#ffffff',bandSub:'#cfe8cf',bandLine:'rgba(255,255,255,.35)',bandBox:'rgba(255,255,255,.14)',bandExp:'#ffc2d4',bandInc:'#c4f7cf',btn:'#006600',btnInk:'#ffffff',fab:'#006600',bg:'#ffffff',panel:'#eef6ee',line:'#d1e3d1',ink:'#102410',mut:'#4c634d'}},
+  lgreen:{name:'เขียวอ่อน',sw:['#D5FFEA','#f4fff9','#0f7a47'],v:{band:'#D5FFEA',bandInk:'#0d3b24',bandSub:'#3f6b55',bandLine:'#8fd3b0',bandBox:'rgba(255,255,255,.65)',bandExp:'#B0003A',bandInc:'#087a4c',btn:'#0f7a47',btnInk:'#ffffff',fab:'#0f7a47',bg:'#f4fff9',panel:'#ffffff',line:'#c4eed8',ink:'#10291d',mut:'#4f6b5c'}},
+  yellow:{name:'เหลือง',sw:['#FFFFCC','#fffff3','#8a6d00'],v:{band:'#FFFFCC',bandInk:'#3d3500',bandSub:'#6e6420',bandLine:'#e0d98a',bandBox:'rgba(255,255,255,.7)',bandExp:'#B0003A',bandInc:'#2e7d32',btn:'#8a6d00',btnInk:'#ffffff',fab:'#8a6d00',bg:'#fffff3',panel:'#ffffff',line:'#eee9b5',ink:'#2b2600',mut:'#6b6440'}},
+  day:{name:'สีตามวัน (พาสเทล)',sw:['#FFD6D6','#FFF3B0','#FFD6EB','#D4F5D4','#FFDDBF','#D3E9FF','#E6DAFF']}
+};
+const SKIN_VARS=['band','bandInk','bandSub','bandLine','bandBox','bandExp','bandInc','btn','btnInk','fab','bg','panel','line','ink','mut'];
+let skinDay=-1;
+function applySkin(){
+  const k=SKINS[S&&S.skin]?S.skin:'navy',root=document.documentElement.style;
+  let v=SKINS[k].v;
+  if(k==='day'){skinDay=new Date().getDay();v=PASTEL(skinDay).v}
+  for(const n of SKIN_VARS)v&&v[n]?root.setProperty('--'+n,v[n]):root.removeProperty('--'+n);
+  root.colorScheme=v?'light':'';
+  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=v?v.band:'#0b1f4b';
+}
+function renderSkins(){
+  const box=$('#skins');if(!box)return;
+  const cur=SKINS[S.skin]?S.skin:'navy';
+  box.innerHTML=Object.entries(SKINS).map(([k,s])=>`<button class="skin" role="radio" data-skin="${k}" aria-checked="${k===cur}"><i>${s.sw.map(c=>`<b style="background:${c}"></b>`).join('')}</i><span>${esc(s.name)}</span></button>`).join('');
+  $('#skinNote').textContent=cur==='day'?`วันนี้วัน${PASTEL(new Date().getDay()).day} · อาทิตย์ แดง · จันทร์ เหลือง · อังคาร ชมพู · พุธ เขียว · พฤหัสบดี แสด · ศุกร์ ฟ้า · เสาร์ ม่วง · เปลี่ยนเองตอนเที่ยงคืน`:cur==='navy'?'แบบเดิมจะเปลี่ยนเป็นโหมดมืดตามการตั้งค่าของเครื่อง ส่วนแบบอื่นเป็นโหมดสว่างเสมอ':'';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-skin]');if(!b)return;S.skin=b.dataset.skin;save();applySkin();renderSkins()});
+setInterval(()=>{if(S&&S.skin==='day'&&new Date().getDay()!==skinDay)applySkin()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&S.skin==='day'&&new Date().getDay()!==skinDay)applySkin()});
+
 /* ---------- views ---------- */
 function setView(v){
   view=v;
@@ -670,6 +721,7 @@ function renderList(){
   $('#list').innerHTML=html+'</div>';
 }
 function renderSet(){
+  renderSkins();
   $('#setMe').value=S.me.join('\n');$('#setAcc').value=S.accs.join('\n');
   $('#setCExp').value=S.cats.exp.join('\n');$('#setCInc').value=S.cats.inc.join('\n');
   $('#setPExp').value=S.pcats.exp.join('\n');$('#setPInc').value=S.pcats.inc.join('\n');$('#setProjIn').checked=!!S.projIn;
@@ -1284,6 +1336,7 @@ async function takeShared(){
   }catch(e){return 0}
 }
 load();
+applySkin();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 if(/[?&]share=/.test(location.search)){history.replaceState(null,'',location.pathname);setTimeout(takeShared,0)}
 else setTimeout(takeShared,300);
