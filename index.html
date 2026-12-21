@@ -196,7 +196,7 @@ textarea{min-height:96px;resize:vertical}
     </div>
     <div class="card">
       <h2>บัญชี / กระเป๋าเงิน</h2>
-      <p class="hint">บรรทัดละหนึ่งบัญชี ขึ้นต้นด้วยชื่อธนาคารหรือกระเป๋า (SCB, KBank, Krungsri, กรุงไทย, กรุงเทพ, ออมสิน, KTC, TrueMoney) เพื่อให้สลิปเลือกบัญชีให้เอง</p>
+      <p class="hint">บรรทัดละหนึ่งบัญชี ขึ้นต้นด้วยชื่อธนาคารหรือกระเป๋า (SCB, KBank, Krungsri, กรุงไทย, กรุงเทพ, ออมสิน, KTC, TrueMoney) เพื่อให้สลิปเลือกบัญชีให้เอง ถ้ามีหลายบัญชีในธนาคารเดียวกัน ให้ใส่เลข 4 ตัวท้ายไว้ในชื่อ เช่น "KBank 1234" และ "KBank 5678"</p>
       <textarea id="setAcc" aria-label="บัญชี"></textarea>
     </div>
     <div class="card">
@@ -338,10 +338,17 @@ function findDate(flat){
   if(m&&(r=mkDate(+m[1],+m[2]-1,+m[3])))return r;
   return null;
 }
-function pickAcc(bank,accs){
+function pickAcc(bank,accs,dig){
   if(!bank)return '';
-  const b=bank.toLowerCase();
-  return (accs||[]).find(a=>a.toLowerCase().startsWith(b))||(accs||[]).find(a=>a.toLowerCase().includes(b))||'';
+  const b=bank.toLowerCase(),c=(accs||[]).filter(a=>a.toLowerCase().includes(b));
+  if(dig&&c.length>1){
+    const hit=c.find(a=>(a.match(/\d{3,}/g)||[]).some(x=>dig.endsWith(x)||dig.includes(x)||x.endsWith(dig)));
+    if(hit)return hit;
+  }
+  return c.find(a=>a.toLowerCase().startsWith(b))||c[0]||'';
+}
+function maskDigits(lines){
+  return lines.filter(l=>/[xX*•]{2,}[\-xX*•\d\s]{3,}|\d{3}-\d-\d{4,5}-\d/.test(l)).map(l=>{const m=l.match(/[xX*•\d][\-xX*•\d\s]{6,}/);return m?m[0].replace(/\D/g,''):''}).filter(d=>d.length>=3);
 }
 function guessCat(who,flat,type,ctx){
   const list=(ctx.cats&&ctx.cats[type])||[];
@@ -420,7 +427,8 @@ function parseSlip(rawText,qr,ctx){
   const ri=recip?flat.indexOf(recip.slice(0,6)):-1;
   if(ri>=0){const h=hits.find(h=>h.i>ri);if(h)rBank=h.name}
   if(!rBank){const h=hits.find(h=>h.name!==sBank);if(h)rBank=h.name}
-  let acc=pickAcc(type==='inc'?rBank:sBank,ctx.accs);
+  const md=maskDigits(lines),sDig=md[0]||'',rDig=md[1]||'';
+  let acc=pickAcc(type==='inc'?rBank:sBank,ctx.accs,type==='inc'?rDig:sDig);
   const who=type==='inc'?sender:recip;
   let cat=type==='trf'?'โอนระหว่างบัญชี':guessCat(who,flat,type,ctx);
   let note=type==='trf'?('ไป '+(rBank||recip)).trim():who;
@@ -431,7 +439,7 @@ function parseSlip(rawText,qr,ctx){
   }else if(/บัตรเครดิต|credit\s?card/i.test(flat)&&/โลตัส|lotus/i.test(flat)&&/ชำระ|payment|จ่าย/i.test(flat)){
     t='trf';cat='โอนระหว่างบัญชี';note='ชำระบัตรเครดิตโลตัส';
   }
-  if(t==='trf'&&type!=='trf')acc=pickAcc(sBank,ctx.accs);
+  if(t==='trf'&&type!=='trf')acc=pickAcc(sBank,ctx.accs,sDig);
   return{type:t,amount,date,time,cat,acc,note,ref,bank:sBank,sender,recip,payee:who};
 }
 
