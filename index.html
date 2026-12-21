@@ -76,6 +76,7 @@ main{padding-top:18px}
 .tx:last-child{border-bottom:0}
 .tc{display:flex;flex-direction:column}
 .tc small{color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+.tc .memo{font-style:italic;white-space:pre-line}
 .ta{font-size:18px;white-space:nowrap}
 .ta.exp{color:var(--acc)}.ta.inc{color:var(--inc)}.ta.trf{color:var(--mut)}
 .dayh{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);margin:14px 0 2px;font-weight:600}
@@ -562,7 +563,8 @@ function rowHTML(t){
   const dl=view==='proj'&&t.date?(()=>{const[y,m,d]=t.date.split('-').map(Number);return d+' '+TMS[m-1]+' '+String(y+543).slice(2)})():'';
   const sub=[dl,t.note,t.doc&&'เลขที่ '+t.doc,t.acc,view==='proj'?'':t.time].filter(Boolean).map(esc).join(' · ');
   const tag=t.proj&&view!=='proj'?`<span class="tag">${esc(projName(t.proj))}</span>`:'';
-  return `<button class="tx" data-id="${esc(t.id)}"><span class="tc"><b>${tag}${esc(shortCat(t.cat)||TL[t.type])}</b><small>${sub}</small></span><span class="ta num ${t.type}">${sign}${money(t.amount)}</span></button>`;
+  const memo=t.memo?`<small class="memo">${esc(t.memo.length>90?t.memo.slice(0,90)+'…':t.memo)}</small>`:'';
+  return `<button class="tx" data-id="${esc(t.id)}"><span class="tc"><b>${tag}${esc(shortCat(t.cat)||TL[t.type])}</b><small>${sub}</small>${memo}</span><span class="ta num ${t.type}">${sign}${money(t.amount)}</span></button>`;
 }
 function renderHome(){
   const all=monthTx(),tx=S.projIn?all:all.filter(t=>!t.proj),inc=sumT(tx,'inc'),exp=sumT(tx,'exp');
@@ -590,7 +592,7 @@ function renderList(){
   fp.innerHTML='<option value="">ทุกโครงการ</option><option value="-"'+(kp==='-'?' selected':'')+'>เฉพาะส่วนตัว</option>'+S.projects.map(p=>`<option value="${esc(p.id)}"${p.id===kp?' selected':''}>${esc(p.name)}</option>`).join('');
   fp.hidden=!S.projects.length;
   const q=$('#q').value.trim().toLowerCase(),ft=$('#fType').value,fv=fa.value,pv=fp.value;
-  const tx=sortTx(monthTx().filter(t=>(!ft||t.type===ft)&&(!fv||t.acc===fv)&&(!pv||(pv==='-'?!t.proj:t.proj===pv))&&(!q||[t.cat,t.note,t.acc,t.doc,projName(t.proj),String(t.amount)].join(' ').toLowerCase().includes(q))));
+  const tx=sortTx(monthTx().filter(t=>(!ft||t.type===ft)&&(!fv||t.acc===fv)&&(!pv||(pv==='-'?!t.proj:t.proj===pv))&&(!q||[t.cat,t.note,t.memo,t.acc,t.doc,projName(t.proj),String(t.amount)].join(' ').toLowerCase().includes(q))));
   if(!tx.length){$('#list').innerHTML='<p class="empty">ไม่มีรายการ</p>';return}
   let html='',day='';
   for(const t of tx){
@@ -665,14 +667,15 @@ function formHTML(p,d){
 <div class="row2"><label class="fld"><span>วันที่</span><input type="date" id="${p}date" value="${esc(d.date||ymd(new Date()))}"></label><label class="fld"><span>เวลา</span><input type="time" id="${p}time" value="${esc(d.time||'')}"></label></div>
 <div class="row2"${S.projects.length?'':' hidden'}><label class="fld"><span>โครงการ</span><select id="${p}proj" class="projSel" data-p="${p}">${projOpts(d.proj||'')}</select></label><label class="fld" id="${p}docw"${d.proj?'':' hidden'}><span>เลขที่ใบเสร็จ/หลักฐาน</span><input id="${p}doc" autocomplete="off" value="${esc(d.doc||'')}"></label></div>
 <div class="row2"><label class="fld"><span>${d.proj?'หมวดงบ':'หมวด'}</span><select id="${p}cat">${catOpts(d.type,d.cat,d.proj)}</select></label><label class="fld"><span>บัญชี</span><select id="${p}acc">${accOpts(d.acc)}</select></label></div>
-<label class="fld"><span>ร้าน / ผู้รับ / หมายเหตุ</span><input id="${p}note" autocomplete="off" value="${esc(d.note||'')}"></label>`;
+<label class="fld"><span>ร้าน / ผู้รับ</span><input id="${p}note" autocomplete="off" value="${esc(d.note||'')}"></label>
+<label class="fld"><span>หมายเหตุ / รายละเอียดเพิ่มเติม</span><textarea id="${p}memo" rows="2" style="min-height:64px" placeholder="เช่น ซื้อของให้ใคร ใช้ในกิจกรรมอะไร">${esc(d.memo||'')}</textarea></label>`;
 }
 function readForm(p){
   const g=id=>document.getElementById(p+id);
   const type=(document.querySelector(`input[name="${p}type"]:checked`)||{}).value||'exp';
   const amount=Math.round(parseFloat(String(g('amount').value).replace(/[,\s]/g,''))*100)/100;
   const proj=g('proj')?g('proj').value:'';
-  return{type,amount,date:g('date').value,time:g('time').value,cat:g('cat').value,acc:g('acc').value,note:g('note').value.trim(),proj,doc:proj&&g('doc')?g('doc').value.trim():''};
+  return{type,amount,date:g('date').value,time:g('time').value,cat:g('cat').value,acc:g('acc').value,note:g('note').value.trim(),memo:g('memo')?g('memo').value.trim():'',proj,doc:proj&&g('doc')?g('doc').value.trim():''};
 }
 function validate(f){
   if(!(f.amount>0)){toast('ใส่จำนวนเงินให้ถูกต้อง');return false}
@@ -891,13 +894,13 @@ function exportProj(id){
   const p=S.projects.find(x=>x.id===id);if(!p)return;
   const tx=projTx(id).filter(inRange).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''))||(a.created||0)-(b.created||0));
   let bal=0,ti=0,te=0;
-  const rows=[['ลำดับ','วันที่','วันที่ (พ.ศ.)','เวลา','ประเภท','หมวดงบ','รายการ/ผู้รับเงิน','เลขที่หลักฐาน','รับ','จ่าย','คงเหลือ','บัญชี','รหัสอ้างอิงสลิป']];
+  const rows=[['ลำดับ','วันที่','วันที่ (พ.ศ.)','เวลา','ประเภท','หมวดงบ','รายการ/ผู้รับเงิน','เลขที่หลักฐาน','รับ','จ่าย','คงเหลือ','บัญชี','หมายเหตุ','รหัสอ้างอิงสลิป']];
   tx.forEach((t,i)=>{
     const r=t.type==='inc'?t.amount:0,e=t.type==='exp'?t.amount:0;bal+=r-e;ti+=r;te+=e;
     const[y,m,d]=t.date.split('-');
-    rows.push([i+1,t.date,`${+d}/${+m}/${+y+543}`,t.time,TL[t.type],t.cat,t.note,t.doc,r?r.toFixed(2):'',e?e.toFixed(2):'',bal.toFixed(2),t.acc,t.ref]);
+    rows.push([i+1,t.date,`${+d}/${+m}/${+y+543}`,t.time,TL[t.type],t.cat,t.note,t.doc,r?r.toFixed(2):'',e?e.toFixed(2):'',bal.toFixed(2),t.acc,t.memo,t.ref]);
   });
-  rows.push(['','','','','','','รวม','',ti.toFixed(2),te.toFixed(2),bal.toFixed(2),'','']);
+  rows.push(['','','','','','','รวม','',ti.toFixed(2),te.toFixed(2),bal.toFixed(2),'','','']);
   const nm=(p.code||p.name).replace(/[\\/:*?"<>|\s]+/g,'-').slice(0,40);
   download(`โครงการ-${nm}-${ymd(new Date())}.csv`,csvText(rows),'text/csv');
   toast(`ส่งออก ${tx.length} รายการ`);
@@ -1099,7 +1102,7 @@ function download(name,text,mime){
 $('#expJson').onclick=()=>download(`rairab-backup-${ymd(new Date())}.json`,JSON.stringify({app:'rairab',v:1,saved:new Date().toISOString(),...S},null,1),'application/json');
 function csvText(rows){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n')}
 $('#expCsv').onclick=()=>{
-  const rows=[['วันที่','เวลา','ประเภท','หมวด','บัญชี','จำนวนเงิน','ร้าน/หมายเหตุ','โครงการ','เลขที่หลักฐาน','รหัสอ้างอิง']].concat(sortTx(S.tx.slice()).reverse().map(t=>[t.date,t.time,TL[t.type],t.cat,t.acc,t.type==='exp'?-t.amount:t.amount,t.note,projName(t.proj),t.doc,t.ref]));
+  const rows=[['วันที่','เวลา','ประเภท','หมวด','บัญชี','จำนวนเงิน','ร้าน/ผู้รับ','หมายเหตุ','โครงการ','เลขที่หลักฐาน','รหัสอ้างอิง']].concat(sortTx(S.tx.slice()).reverse().map(t=>[t.date,t.time,TL[t.type],t.cat,t.acc,t.type==='exp'?-t.amount:t.amount,t.note,t.memo,projName(t.proj),t.doc,t.ref]));
   download(`rairab-${ymd(new Date())}.csv`,csvText(rows),'text/csv');
 };
 $('#impJsonBtn').onclick=()=>$('#impJson').click();
