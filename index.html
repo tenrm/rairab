@@ -523,7 +523,15 @@ function detectStatement(lines,accs){
   let bank='',bi=1e9;for(const[name,re]of BANK_KW){const i=head.search(re);if(i>=0&&i<bi){bi=i;bank=name}}
   let dig=maskDigits(L.slice(0,80))[0]||'';
   if(!dig){const m=head.match(/(?<!\d)(\d{3}-\d-\d{5}-\d|\d{3}-\d{6}-\d|\d{3}-\d-\d{4,5}-\d)(?!\d)/);if(m)dig=m[1].replace(/\D/g,'')}
-  return{mode,bank,dig,acc:pickAcc(bank,accs,dig),two,one};
+  let owner='';
+  const H=L.slice(0,60);
+  for(let i=0;i<H.length;i++){
+    let l=H[i];
+    if(/^(ชื่อ\s*-?\s*สกุล|ชื่อบัญชี|account\s*name|name)\s*[:：]?$/i.test(l)&&H[i+1])l=l+' '+H[i+1];
+    const m=l.match(/(?:ชื่อ\s*-?\s*สกุล|ชื่อบัญชี|account\s*name|^name)\s*[:：]?\s*((?:นางสาว|นาย|นาง|น\.\s?ส\.|mrs?\.?|ms\.?|miss)\s*.+)$/i);
+    if(m){owner=m[1].split(/\s{2,}|เลขที่บัญชี|account\s*no|ที่อยู่|address|ใบแจ้ง|statement/i)[0].trim().slice(0,60);if(owner)break}
+  }
+  return{mode,bank,dig,acc:pickAcc(bank,accs,dig),two,one,owner};
 }
 function parseStatement(lines,opt,ctx){
   opt=opt||{};ctx=ctx||{};
@@ -1198,7 +1206,7 @@ $('#v-proj').addEventListener('change',e=>{
 /* ---------- statement import ---------- */
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const XLSXJS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
-let stLines=[],stRows=[],stBuf=null,stName='',stDet='',stUndo=null,stNewAccs=[];
+let stLines=[],stRows=[],stBuf=null,stName='',stDet='',stUndo=null,stNewAccs=[],stOwner='';
 function ownAccFromDesc(desc,cur){
   const m=String(desc).match(/\b(SCB|KBNK|KBANK|KTB|BAY|TMB|TTB|BBL|GSB|BAAC)\s*x(\d{3,})/i);
   let bank='',dg='';
@@ -1252,6 +1260,7 @@ async function openStatement(password){
     stLines=isPdf?await pdfLines(stBuf,password):await sheetLines(stBuf,stName);
     $('#stPw').hidden=true;
     const det=detectStatement(stLines,S.accs),sa=$('#stAcc'),sm=$('#stMode'),was=[sa.value,sm.value];
+    stOwner=det.owner||'';
     if(det.acc)sa.value=det.acc;sm.value=det.mode;
     stDet=`ตรวจพบ: statement ${det.mode==='card'?'บัตรเครดิต':'บัญชีธนาคาร'}${det.bank?' '+det.bank:''}${det.dig?' (…'+det.dig.slice(-4)+')':''}${det.acc?' → ใช้บัญชี "'+det.acc+'"':det.bank?' → ยังไม่มีบัญชีนี้ในตั้งค่า เลือกเองได้':''}${was[0]!==sa.value||was[1]!==sm.value?' (เปลี่ยนจากที่เลือกไว้)':''}`;
     parseStmt();
@@ -1261,7 +1270,7 @@ async function openStatement(password){
   }
 }
 function mentionsMe(t){
-  const n=nn(t);return (S.me||[]).some(m=>{const f=nn(String(m).trim().replace(PFX_STRIP,'').split(/\s+/)[0]);return f.length>=3&&n.includes(f)});
+  const n=nn(t);return [...(S.me||[]),...(stOwner?[stOwner]:[])].some(m=>{const f=nn(String(m).trim().replace(PFX_STRIP,'').split(/\s+/)[0]);return f.length>=3&&n.includes(f)});
 }
 function stIsDup(r){
   return S.tx.some(t=>Math.abs(t.amount-r.amount)<0.005&&t.date===r.date&&(
@@ -1297,7 +1306,8 @@ function renderStmt(){
   const e=stRows.filter(r=>r.type==='exp').reduce((s,r)=>s+r.amount,0),i=stRows.filter(r=>r.type==='inc').reduce((s,r)=>s+r.amount,0);
   const pc=stRows.filter(r=>r.pair).length;
   stMsg(`${stDet?stDet+' · ':''}พบ ${n} รายการ · จ่าย ${money(e)} · รับ ${money(i)}${d?` · ${d} รายการน่าจะบันทึกไว้แล้ว (ไม่ได้ติ๊กไว้)`:''}${pc?` · ${pc} รายการน่าจะเป็นเงินโอนระหว่างบัญชีของคุณ`:''}`);
-  $('#stOut').innerHTML=(stNewAccs.length?`<div class="card" style="background:var(--bg);margin-bottom:10px"><b>พบบัญชีของคุณที่ยังไม่มีในตั้งค่า</b><p class="hint">${stNewAccs.map(esc).join(', ')} · รายการที่โอนไปบัญชีเหล่านี้ตั้งเป็น "โอนระหว่างบัญชี" ไว้แล้ว ถ้าเพิ่มบัญชี แอปจะใส่บัญชีปลายทางให้ด้วย</p><div class="btns" style="margin-top:0"><button class="btn" id="stAddAccs">เพิ่มบัญชีเหล่านี้</button></div></div>`:'')+`<div class="btns" style="margin:0 0 6px"><button class="btn acc" id="stImp">นำเข้ารายการที่เลือก</button><button class="btn ghost" id="stAll">เลือกทั้งหมด</button><button class="btn ghost" id="stNone">ไม่เลือกเลย</button></div>`+
+  const meHas=stOwner&&(S.me||[]).some(m=>nn(m)===nn(stOwner));
+  $('#stOut').innerHTML=(stOwner&&!meHas?`<div class="card" style="background:var(--bg);margin-bottom:10px"><b>ชื่อเจ้าของบัญชีใน statement: ${esc(stOwner)}</b><p class="hint">แอปใช้ชื่อนี้หารายการที่โอนเข้าบัญชีตัวเอง${(S.me||[]).length?'':' (ยังไม่ได้ใส่ชื่อของคุณในตั้งค่า)'}</p><div class="btns" style="margin-top:0"><button class="btn ghost" id="stSaveMe">บันทึกเป็นชื่อของฉัน</button></div></div>`:'')+(stNewAccs.length?`<div class="card" style="background:var(--bg);margin-bottom:10px"><b>พบบัญชีของคุณที่ยังไม่มีในตั้งค่า</b><p class="hint">${stNewAccs.map(esc).join(', ')} · รายการที่โอนไปบัญชีเหล่านี้ตั้งเป็น "โอนระหว่างบัญชี" ไว้แล้ว ถ้าเพิ่มบัญชี แอปจะใส่บัญชีปลายทางให้ด้วย</p><div class="btns" style="margin-top:0"><button class="btn" id="stAddAccs">เพิ่มบัญชีเหล่านี้</button></div></div>`:'')+`<div class="btns" style="margin:0 0 6px"><button class="btn acc" id="stImp">นำเข้ารายการที่เลือก</button><button class="btn ghost" id="stAll">เลือกทั้งหมด</button><button class="btn ghost" id="stNone">ไม่เลือกเลย</button></div>`+
   stRows.map((r,k)=>{const[y,m,dd]=r.date.split('-').map(Number);return `<div class="str${r.dup?' dup':''}"><input type="checkbox" id="st${k}-on" aria-label="เลือก"${r.dup?'':' checked'}><div><div class="sd">${dd} ${TMS[m-1]} ${String(y+543).slice(2)}${r.dup?' · อาจซ้ำ':r.pair?' · พบรายการคู่โอน':''}</div></div><div class="sa num ${r.type==='exp'?'':'inc'}" style="color:${r.type==='exp'?'var(--acc)':r.type==='inc'?'var(--inc)':'var(--mut)'}">${r.type==='exp'?'−':r.type==='inc'?'+':''}${money(r.amount)}</div><div class="sx"><input id="st${k}-note" value="${esc(r.desc)}" aria-label="รายละเอียด"><input id="st${k}-memo" value="${esc(r.memo||'')}" placeholder="บันทึกช่วยจำ / หมายเหตุ" aria-label="บันทึกช่วยจำ"><select id="st${k}-type" data-k="${k}" class="stType" aria-label="ประเภท">${['exp','inc','trf'].map(t=>`<option value="${t}"${r.type===t?' selected':''}>${TL[t]}</option>`).join('')}</select><select id="st${k}-cat" aria-label="หมวด">${catOpts(r.type,r.cat,r.proj)}</select>${S.projects.length?`<select id="st${k}-proj" data-k="${k}" class="stProj" aria-label="โครงการ" style="grid-column:1/-1">${projOpts(r.proj||'')}</select>`:''}${r.pair?`<select id="st${k}-pm" aria-label="จับคู่" style="grid-column:1/-1"><option value="merge"${r.strong?' selected':''}>รวมกับ: ${esc(pairTxt(r.pair))} (เป็นโอนระหว่างบัญชี)</option><option value="new"${r.strong?'':' selected'}>ไม่ใช่ นำเข้าเป็นรายการใหม่</option></select>`:''}</div></div>`}).join('')+
   `<details><summary>ข้อความที่อ่านได้จากไฟล์</summary><pre>${esc(stLines.slice(0,400).join('\n'))}</pre></details>`;
 }
@@ -1313,6 +1323,7 @@ $('#stOut').addEventListener('change',e=>{
   if(e.target.classList.contains('stProj')){const k=e.target.dataset.k,r=stRows[k],t=$(`#st${k}-type`).value;r.proj=e.target.value;$(`#st${k}-cat`).innerHTML=catOpts(t,defCat(t,r.proj),r.proj)}
 });
 $('#stOut').addEventListener('click',e=>{
+  if(e.target.id==='stSaveMe'){S.me=[...(S.me||[]),stOwner];save();toast('บันทึกชื่อแล้ว');renderStmt();return}
   if(e.target.id==='stAddAccs'){for(const a of stNewAccs)if(!S.accs.includes(a))S.accs.push(a);save();toast('เพิ่มบัญชีแล้ว');parseStmt();return}
   if(e.target.id==='stUndo'&&stUndo){S.tx=JSON.parse(stUndo);stUndo=null;save();$('#stOut').innerHTML='';stMsg('ยกเลิกการนำเข้าแล้ว รายการกลับเป็นเหมือนก่อนนำเข้า');toast('ยกเลิกแล้ว');return}
   if(e.target.id==='stSetBal'){const b=e.target.dataset;S.open=S.open||{};S.open[b.acc]={amt:+b.amt,date:b.date};save();e.target.closest('.card').innerHTML=`<b>ตั้งยอด ${esc(b.acc)} = ${money(+b.amt)} บาท ณ ${esc(b.date)} แล้ว</b>`;return}
