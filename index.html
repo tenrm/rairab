@@ -7,6 +7,8 @@
 <meta name="theme-color" content="#0b1f4b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1f4b'/%3E%3Crect x='14' y='34' width='9' height='16' rx='2' fill='%23fff'/%3E%3Crect x='28' y='24' width='9' height='26' rx='2' fill='%23fff'/%3E%3Crect x='42' y='14' width='9' height='36' rx='2' fill='%23e0115f'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -177,6 +179,7 @@ textarea{min-height:96px;resize:vertical}
       <span class="hint">เลือกได้หลายรูปพร้อมกัน · รองรับ SCB, KBank, Krungsri, กรุงไทย, กรุงเทพ, ออมสิน, TrueMoney · รูปสลิปไม่ถูกส่งออกจากเครื่อง</span>
       <input type="file" id="slipFile" accept="image/*" multiple hidden>
     </label>
+    <p class="hint"><b>เร็วกว่า:</b> ติดตั้งแอปนี้ลงหน้าจอหลักก่อน แล้วในแอปธนาคารกด "แชร์" ที่สลิป แล้วเลือก "รายรับรายจ่าย" สลิปจะเข้ามาอ่านทันที หรือจะเลือกรูปทั้งอัลบั้มสลิปเลยก็ได้ รูปที่เคยอ่านแล้วจะถูกข้ามให้</p>
     <p class="hint" id="engine">ครั้งแรกต้องต่อเน็ตเพื่อโหลดตัวอ่านภาษาไทย (ประมาณ 10–15 MB) หลังจากนั้นจะเก็บไว้ในเครื่อง</p>
     <div class="btns" id="slipAll" hidden><button class="btn acc" id="saveAll">บันทึกทั้งหมดที่ไม่ซ้ำ</button><button class="btn ghost" id="clearSlips">ล้างรายการสลิป</button></div>
     <div id="slips" style="margin-top:14px"></div>
@@ -264,6 +267,9 @@ textarea{min-height:96px;resize:vertical}
 .fld>span{display:block;font-size:14px;color:var(--mut);margin-bottom:3px}
 .fld.big input{font-size:28px;font-family:"Red Hat Display",system-ui,sans-serif;font-weight:700}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.menu{display:grid;gap:10px}
+.menu .btn{display:flex;flex-direction:column;align-items:flex-start;text-align:start;padding:14px 16px;min-height:64px;background:var(--panel);color:var(--ink);font-weight:400}
+.menu .btn b{font-size:17px}.menu .btn small{color:var(--mut);font-size:14px}
 .toast{position:fixed;left:50%;bottom:calc(160px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:20;max-width:90vw;font-size:15px}
 </style>
 <button class="fab" id="fab" aria-label="เพิ่มรายการ">+</button>
@@ -853,11 +859,18 @@ const pairTxt=t=>`${TL[t.type]} ${money(t.amount)} · ${t.acc||'?'}${t.type==='t
 function isDup(d,self){
   return S.tx.some(t=>t!==self&&((d.ref&&t.ref===d.ref)||(t.amount===d.amount&&t.date===d.date&&d.time&&t.time===d.time)));
 }
-function addSlips(files){
+const fileKey=f=>[f.name,f.size,f.lastModified].join('|');
+function markSeen(it){if(!it.key)return;S.seen=S.seen||[];if(!S.seen.includes(it.key)){S.seen.push(it.key);if(S.seen.length>3000)S.seen.splice(0,S.seen.length-3000)}}
+function addSlips(files,force){
   files=files.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic)$/i.test(f.name));
   if(!files.length)return;
+  const seen=new Set(S.seen||[]),inQ=new Set(slips.map(s=>s.key));
+  const fresh=force?files:files.filter(f=>!seen.has(fileKey(f))&&!inQ.has(fileKey(f)));
+  const skipped=files.length-fresh.length;
+  if(skipped)toast(fresh.length?`ข้าม ${skipped} รูปที่เคยอ่านแล้ว`:`ทุกรูปเคยอ่านแล้ว (${skipped} รูป)`);
+  if(!fresh.length)return;
   const pj=$('#slipProj').value||'';
-  for(const f of files)slips.push({id:uid(),name:f.name,url:URL.createObjectURL(f),status:'wait',msg:'รอคิว',pct:0,proj:pj});
+  for(const f of fresh)slips.push({id:uid(),key:fileKey(f),name:f.name,url:URL.createObjectURL(f),status:'wait',msg:'รอคิว',pct:0,proj:pj});
   renderSlips();runQueue();
 }
 async function runQueue(){
@@ -917,6 +930,7 @@ function saveSlip(it,quiet){
   if(!validate(f))return false;
   f.ref=it.d.ref||'';
   const pr=findPair(f);
+  markSeen(it);
   if(pr&&pr.strong){applyPair(f,pr.t);removeSlip(it);if(!quiet){save();toast('รวมกับรายการเดิมเป็นโอนระหว่างบัญชีแล้ว')}return true}
   S.tx.push({id:uid(),created:Date.now(),...f});learn(f);
   removeSlip(it);if(!quiet){save();toast('บันทึกแล้ว')}
@@ -926,7 +940,7 @@ function removeSlip(it){URL.revokeObjectURL(it.url);slips.splice(slips.indexOf(i
 $('#slips').addEventListener('click',e=>{
   const s=e.target.closest('[data-save]'),k=e.target.closest('[data-skip]');
   if(s){const it=slips.find(x=>x.id===s.dataset.save);if(it)saveSlip(it)}
-  if(k){const it=slips.find(x=>x.id===k.dataset.skip);if(it)removeSlip(it)}
+  if(k){const it=slips.find(x=>x.id===k.dataset.skip);if(it){markSeen(it);save();removeSlip(it)}}
 });
 $('#saveAll').onclick=()=>{
   let n=0;
@@ -1237,7 +1251,18 @@ $('#wipe').onclick=()=>confirmBox('ลบข้อมูลทั้งหมด
 /* ---------- events ---------- */
 $$('.tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
 $('#setOpen').onclick=openBalModal;
-$('#fab').onclick=()=>view==='slip'?$('#slipFile').click():openTx(null,{proj:view==='proj'?curProj:''});
+$('#fab').onclick=()=>{
+  const pj=view==='proj'?curProj:'';
+  openModal('เพิ่มรายการ',`<div class="menu">
+<button class="btn" id="fmManual"><b>จดรายการเอง</b><small>พิมพ์จำนวนเงิน หมวด บัญชี</small></button>
+<button class="btn" id="fmSlip"><b>นำเข้าสลิป</b><small>เลือกรูปสลิปได้หลายรูป รูปที่เคยอ่านแล้วจะข้ามให้</small></button>
+<button class="btn" id="fmStmt"><b>นำเข้า statement</b><small>PDF, Excel หรือ CSV ของธนาคาร/บัตรเครดิต</small></button>
+</div><div class="btns"><button class="btn ghost" id="fmX">ยกเลิก</button></div>`);
+  $('#fmManual').onclick=()=>{closeModal();openTx(null,{proj:pj})};
+  $('#fmSlip').onclick=()=>{closeModal();setView('slip');if(pj)$('#slipProj').value=pj;$('#slipFile').click()};
+  $('#fmStmt').onclick=()=>{closeModal();setView('slip');$('#stFile').click();setTimeout(()=>$('#stFile').closest('.card').scrollIntoView({block:'start'}),50)};
+  $('#fmX').onclick=closeModal;
+};
 $('#mPrev').onclick=()=>{cur.m--;if(cur.m<0){cur.m=11;cur.y--}render()};
 $('#mNext').onclick=()=>{cur.m++;if(cur.m>11){cur.m=0;cur.y++}render()};
 $$('[data-cm]').forEach(b=>b.onclick=()=>{catMode=b.dataset.cm;$$('[data-cm]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderHome()});
@@ -1248,7 +1273,20 @@ daily.addEventListener('pointerover',e=>showDay(e.target.closest('.db')));
 daily.addEventListener('click',e=>showDay(e.target.closest('.db')));
 ['input','change'].forEach(t=>['#q','#fType','#fAcc','#fProj'].forEach(s=>$(s).addEventListener(t,renderList)));
 
+async function takeShared(){
+  if(!('caches' in self))return 0;
+  try{
+    const c=await caches.open('rairab-share'),keys=await c.keys();if(!keys.length)return 0;
+    const files=[];
+    for(const k of keys){const r=await c.match(k);if(r){const b=await r.blob();files.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'slip.jpg'),{type:b.type||'image/jpeg',lastModified:+(r.headers.get('x-mod')||Date.now())}))}await c.delete(k)}
+    if(files.length){setView('slip');addSlips(files);toast(`รับสลิปที่แชร์มา ${files.length} รูป`)}
+    return files.length;
+  }catch(e){return 0}
+}
 load();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if(/[?&]share=/.test(location.search)){history.replaceState(null,'',location.pathname);setTimeout(takeShared,0)}
+else setTimeout(takeShared,300);
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{persisted=!!p;if(view==='set')renderSet()}).catch(()=>{});
 setView('home');
 }
